@@ -1,0 +1,46 @@
+stateDiagram-v2
+    [*] --> Unprovisioned
+
+    Unprovisioned --> Provisioned: Admin enters license_id\nProvision Request accepted
+    Provisioned --> Active: Challenge-Response success\nAssertion JWT issued
+    Active --> Active: Periodic refresh success
+    Active --> Expired: License expiry reached
+    Active --> Revoked: Central revokes license
+    Active --> Blocked: Usage limits exceeded
+
+    Provisioned --> Unprovisioned: Invalid license_id or rejected
+    Expired --> Unprovisioned: Admin renews with new license_id
+    Revoked --> Unprovisioned: Admin assigns different license
+    Blocked --> Active: Limit reset (new period / admin update)
+
+    note right of Unprovisioned
+        Local not tied to any license
+        Waiting for manual license_id entry
+    end
+
+    note right of Provisioned
+        Registered with Central
+        Has provisioning_jwt + central_pubkey
+        Awaiting first challenge/response
+    end
+
+    note right of Active
+        Assertion JWT valid (~10 min)
+        Core APIs enabled
+        Requires periodic refresh
+    end
+
+    note right of Expired
+        License validity ended
+        No new Assertion JWTs allowed
+    end
+
+    note right of Revoked
+        Central manually revoked license
+        All operations denied
+    end
+
+    note right of Blocked
+        Usage limits exceeded
+        Temporarily denied until reset
+    end

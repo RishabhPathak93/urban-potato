@@ -1,0 +1,43 @@
+sequenceDiagram
+    participant SA as Super Admin (Central)
+    participant CS as Central Server
+    participant LS as Local Server (Air-Gapped except to CS)
+
+    %% Step 1. License Creation
+    SA->>CS: Create License (limits, expiry)
+    CS->>CS: Generate license_id and store license
+    CS-->>SA: License Created ✅ (license_id, metadata)
+
+    Note over SA,LS: Admin transfers license_id to Local Server (manual config entry)
+
+    %% Step 2. Local Registration (Provisioning)
+    LS->>CS: Provision Request (license_id, local_id, local_pubkey)
+    CS->>CS: Validate license (active, not expired)
+    CS->>CS: Register local_id to license (if new)
+    CS-->>LS: Provisioning Package (provisioning_jwt, central_pubkey)
+
+    %% Step 3. Challenge-Response Authentication
+    LS->>CS: Challenge Request (license_id, local_id)
+    CS-->>LS: Nonce
+    LS->>LS: Sign nonce with local private key
+    LS->>CS: Assertion Request (license_id, local_id, provisioning_jwt, nonce, signed_nonce)
+    CS->>CS: Verify provisioning_jwt, signature, limits
+    CS-->>LS: Assertion JWT (short-lived, ~10 min)
+
+    %% Step 4. Runtime Usage & Refresh
+    loop Every 10 min
+        LS->>CS: Refresh Assertion JWT (license_id, local_id)
+        CS->>CS: Verify license still active + valid
+        CS-->>LS: New Assertion JWT OR Reject ❌
+    end
+
+    LS->>CS: Report usage with Assertion JWT
+    CS->>CS: Verify jwt + enforce limits
+    CS-->>LS: Acknowledge (OK / Block if exceeded)
+
+    %% Step 5. Revocation / Expiry
+    SA->>CS: Revoke License OR Expiry reached
+    CS->>CS: Mark license inactive
+    LS->>CS: Next Refresh / Usage attempt
+    CS-->>LS: Reject ❌ (License expired/revoked)
+    LS->>LS: Stop protected operations immediately
